@@ -1,8 +1,7 @@
-﻿using MenuSemana1DbApi.API.Data;
+﻿using Dominio.Entidades;
+using Infraestructura.AccesoDatos.Interfaces;
 using MenuSemana1DbApi.API.Models.Dtos;
-using MenuSemana1DbApi.API.Models.Entities;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace MenuSemana1DbApi.API.Controllers
 {
@@ -10,29 +9,25 @@ namespace MenuSemana1DbApi.API.Controllers
     [Route("api/[controller]")]
     public class ComidasController : ControllerBase
     {
-        private readonly ApplicationDbContext _context;
+        private readonly IComidaRepository _comidaRepository;
 
-        public ComidasController(ApplicationDbContext context)
+        public ComidasController(IComidaRepository comidaRepository)
         {
-            _context = context;
+            _comidaRepository = comidaRepository;
         }
 
         [HttpGet]
-        public ActionResult<IEnumerable<Comida>> GetAll()
+        public async Task<ActionResult<IEnumerable<Comida>>> Get()
         {
-            var comidas = _context.Comidas
-                .Include(c => c.Ingredientes)
-                .ToList();
+            var comidas = await _comidaRepository.ObtenerTodasAsync();
 
             return Ok(comidas);
         }
 
         [HttpGet("{id}")]
-        public ActionResult<Comida> GetById(int id)
+        public async Task<ActionResult<Comida>> Get(int id)
         {
-            var comida = _context.Comidas
-                .Include(c => c.Ingredientes)
-                .FirstOrDefault(c => c.Id == id);
+            var comida = await _comidaRepository.ObtenerPorIdAsync(id);
 
             if (comida == null)
             {
@@ -43,59 +38,49 @@ namespace MenuSemana1DbApi.API.Controllers
         }
 
         [HttpPost]
-        public ActionResult<Comida> Create(CreateComidaDto comidaDto)
+        public async Task<ActionResult<Comida>> Post(CreateComidaDto dto)
         {
-            if (string.IsNullOrWhiteSpace(comidaDto.Nombre))
-            {
-                return BadRequest("El nombre de la comida es obligatorio.");
-            }
-
             var comida = new Comida
             {
-                Nombre = comidaDto.Nombre,
-                Tipo = comidaDto.Tipo,
-                DiaSemana = comidaDto.DiaSemana,
-                IsActive = true
+                Nombre = dto.Nombre,
+                Descripcion = dto.Descripcion,
+                MenuSemanalId = dto.MenuSemanalId
             };
 
-            _context.Comidas.Add(comida);
-            _context.SaveChanges();
+            await _comidaRepository.CrearAsync(comida);
 
-            return CreatedAtAction(nameof(GetById), new { id = comida.Id }, comida);
+            return CreatedAtAction(nameof(Get), new { id = comida.Id }, comida);
         }
 
         [HttpPut("{id}")]
-        public IActionResult Update(int id, UpdateComidaDto comidaDto)
+        public async Task<ActionResult<Comida>> Put(int id, UpdateComidaDto dto)
         {
-            var comida = _context.Comidas.Find(id);
+            var comida = new Comida
+            {
+                Nombre = dto.Nombre,
+                Descripcion = dto.Descripcion,
+                MenuSemanalId = dto.MenuSemanalId
+            };
 
-            if (comida == null)
+            var resultado = await _comidaRepository.ActualizarAsync(id, comida);
+
+            if (resultado == null)
             {
                 return NotFound();
             }
 
-            comida.Nombre = comidaDto.Nombre;
-            comida.Tipo = comidaDto.Tipo;
-            comida.DiaSemana = comidaDto.DiaSemana;
-            comida.IsActive = comidaDto.IsActive;
-
-            _context.SaveChanges();
-
-            return NoContent();
+            return Ok(resultado);
         }
 
         [HttpDelete("{id}")]
-        public IActionResult Delete(int id)
+        public async Task<IActionResult> Delete(int id)
         {
-            var comida = _context.Comidas.Find(id);
+            var eliminado = await _comidaRepository.EliminarAsync(id);
 
-            if (comida == null)
+            if (!eliminado)
             {
                 return NotFound();
             }
-
-            _context.Comidas.Remove(comida);
-            _context.SaveChanges();
 
             return NoContent();
         }

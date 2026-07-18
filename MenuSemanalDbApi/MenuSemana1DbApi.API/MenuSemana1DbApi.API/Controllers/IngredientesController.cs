@@ -1,6 +1,6 @@
-﻿using MenuSemana1DbApi.API.Data;
+﻿using Dominio.Entidades;
+using Infraestructura.AccesoDatos.Interfaces;
 using MenuSemana1DbApi.API.Models.Dtos;
-using MenuSemana1DbApi.API.Models.Entities;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MenuSemana1DbApi.API.Controllers
@@ -9,25 +9,28 @@ namespace MenuSemana1DbApi.API.Controllers
     [Route("api/[controller]")]
     public class IngredientesController : ControllerBase
     {
-        private readonly ApplicationDbContext _context;
+        private readonly IIngredienteRepository _ingredienteRepository;
 
-        public IngredientesController(ApplicationDbContext context)
+        public IngredientesController(
+            IIngredienteRepository ingredienteRepository)
         {
-            _context = context;
+            _ingredienteRepository = ingredienteRepository;
         }
 
         [HttpGet]
-        public ActionResult<IEnumerable<Ingrediente>> GetAll()
+        public async Task<ActionResult<IEnumerable<Ingrediente>>> Get()
         {
-            var ingredientes = _context.Ingredientes.ToList();
+            var ingredientes =
+                await _ingredienteRepository.ObtenerTodosAsync();
 
             return Ok(ingredientes);
         }
 
         [HttpGet("{id}")]
-        public ActionResult<Ingrediente> GetById(int id)
+        public async Task<ActionResult<Ingrediente>> Get(int id)
         {
-            var ingrediente = _context.Ingredientes.Find(id);
+            var ingrediente =
+                await _ingredienteRepository.ObtenerPorIdAsync(id);
 
             if (ingrediente == null)
             {
@@ -38,75 +41,61 @@ namespace MenuSemana1DbApi.API.Controllers
         }
 
         [HttpPost]
-        public ActionResult<Ingrediente> Create(CreateIngredienteDto ingredienteDto)
+        public async Task<ActionResult<Ingrediente>> Post(
+            CreateIngredienteDto dto)
         {
-            if (string.IsNullOrWhiteSpace(ingredienteDto.Nombre))
-            {
-                return BadRequest("El nombre del ingrediente es obligatorio.");
-            }
-
-            var comidaExists = _context.Comidas.Any(c => c.Id == ingredienteDto.ComidaId);
-
-            if (!comidaExists)
-            {
-                return BadRequest($"No existe una comida con Id = {ingredienteDto.ComidaId}.");
-            }
-
             var ingrediente = new Ingrediente
             {
-                Nombre = ingredienteDto.Nombre,
-                Categoria = ingredienteDto.Categoria,
-                Cantidad = ingredienteDto.Cantidad,
-                ComidaId = ingredienteDto.ComidaId,
-                IsActive = true
+                Nombre = dto.Nombre,
+                Cantidad = dto.Cantidad,
+                UnidadMedida = dto.UnidadMedida,
+                ComidaId = dto.ComidaId
             };
 
-            _context.Ingredientes.Add(ingrediente);
-            _context.SaveChanges();
+            await _ingredienteRepository.CrearAsync(ingrediente);
 
-            return CreatedAtAction(nameof(GetById), new { id = ingrediente.Id }, ingrediente);
+            return CreatedAtAction(
+                nameof(Get),
+                new { id = ingrediente.Id },
+                ingrediente);
         }
 
         [HttpPut("{id}")]
-        public IActionResult Update(int id, UpdateIngredienteDto ingredienteDto)
+        public async Task<ActionResult<Ingrediente>> Put(
+            int id,
+            UpdateIngredienteDto dto)
         {
-            var ingrediente = _context.Ingredientes.Find(id);
+            var ingrediente = new Ingrediente
+            {
+                Nombre = dto.Nombre,
+                Cantidad = dto.Cantidad,
+                UnidadMedida = dto.UnidadMedida,
+                ComidaId = dto.ComidaId
+            };
 
-            if (ingrediente == null)
+            var resultado =
+                await _ingredienteRepository.ActualizarAsync(
+                    id,
+                    ingrediente);
+
+            if (resultado == null)
             {
                 return NotFound();
             }
 
-            var comidaExists = _context.Comidas.Any(c => c.Id == ingredienteDto.ComidaId);
-
-            if (!comidaExists)
-            {
-                return BadRequest($"No existe una comida con Id = {ingredienteDto.ComidaId}.");
-            }
-
-            ingrediente.Nombre = ingredienteDto.Nombre;
-            ingrediente.Categoria = ingredienteDto.Categoria;
-            ingrediente.Cantidad = ingredienteDto.Cantidad;
-            ingrediente.ComidaId = ingredienteDto.ComidaId;
-            ingrediente.IsActive = ingredienteDto.IsActive;
-
-            _context.SaveChanges();
-
-            return NoContent();
+            return Ok(resultado);
         }
 
         [HttpDelete("{id}")]
-        public IActionResult Delete(int id)
+        public async Task<IActionResult> Delete(int id)
         {
-            var ingrediente = _context.Ingredientes.Find(id);
+            var eliminado =
+                await _ingredienteRepository.EliminarAsync(id);
 
-            if (ingrediente == null)
+            if (!eliminado)
             {
                 return NotFound();
             }
-
-            _context.Ingredientes.Remove(ingrediente);
-            _context.SaveChanges();
 
             return NoContent();
         }
